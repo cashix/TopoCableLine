@@ -87,40 +87,92 @@ def plot_topology_schemes():
 # ГРАФИК 2: Сравнение топологий по 4 ключевым метрикам
 # ============================================================
 def plot_metrics_comparison():
-    results = {t: run(Config(topology=t)) for t in TOPS}
+    import matplotlib.pyplot as plt
+    import numpy as np
     
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    # Создаём папку для графиков
+    import os
+    os.makedirs("output", exist_ok=True)
     
-    metrics = [
-        ("Капитальные затраты, тыс.руб", "capex", "Reds"),
-        ("Длина сети, км", "length", "Viridis"),
-        ("Недоотпуск энергии (ENS), кВт·ч/год", "ens", "Oranges"),
-        ("Макс. потеря напряжения, %", "max_du", "Plasma")
+    # Конфигурации для разных топологий
+    topologies = [
+        ("radial", "Радиальная"),
+        ("double", "Двухлучевая"),
+        ("trunk", "Магистральная"),
+        ("mst", "Дерево (MST)"),
+        ("ring", "Кольцевая")
     ]
     
-    for ax, (title, key, cmap) in zip(axes.flatten(), metrics):
-        names = [TOPO_NAMES[t] for t in TOPS if results[t]]
-        values = [results[t][key] for t in TOPS if results[t]]
-        colors = plt.cm.get_cmap(cmap)(np.linspace(0.3, 0.9, len(values)))
-        
-        bars = ax.bar(names, values, color=colors, edgecolor="black", linewidth=0.5)
-        ax.set_title(title, fontsize=11, fontweight="bold", pad=10)
-        ax.set_ylabel(title.split(",")[0] + ", " + title.split(",")[1] if "," in title else "")
-        ax.tick_params(axis="x", rotation=30, labelsize=9)
-        ax.grid(axis="y", alpha=0.3)
-        
-        # Цифры над столбцами
-        for bar, val in zip(bars, values):
-            ax.text(bar.get_x() + bar.get_width()/2, bar.get_height(),
-                   f"{val:.1f}" if val < 100 else f"{val:.0f}",
-                   ha='center', va='bottom', fontsize=9, fontweight="bold")
+    metrics = {
+        "capex": [],
+        "length": [],
+        "ens": [],
+        "max_du": []
+    }
     
-    fig.suptitle("Сравнение топологий по ключевым показателям",
-                 fontsize=14, fontweight="bold", y=1.02)
+    # Расчёт для каждой топологии
+    for topo_key, topo_name in topologies:
+        config = Config(topology=topo_key)
+        result = run(config)
+        
+        if result:
+            metrics["capex"].append(result["capex"])
+            metrics["length"].append(result["length"])
+            metrics["ens"].append(result["ens"])
+            metrics["max_du"].append(result["max_du"])
+        else:
+            metrics["capex"].append(0)
+            metrics["length"].append(0)
+            metrics["ens"].append(0)
+            metrics["max_du"].append(0)
+    
+    # Создаём фигуру с 4 подграфиками
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    
+    # Метрики и их параметры (ВСЕ названия в нижнем регистре)
+    metric_configs = [
+        ("capex", "Капитальные затраты, тыс. руб.", "RdYlGn_r", axes[0, 0]),
+        ("length", "Длина КЛ, км", "viridis", axes[0, 1]),
+        ("ens", "Недоотпуск электроэнергии, кВт·ч", "Reds", axes[1, 0]),
+        ("max_du", "Максимальное ΔU, %", "plasma", axes[1, 1])
+    ]
+    
+    topo_names = [name for _, name in topologies]
+    
+    for metric_key, metric_title, cmap_name, ax in metric_configs:
+        values = metrics[metric_key]
+        
+        # Получаем colormap (совместимо с любой версией matplotlib)
+        try:
+            import matplotlib
+            cmap = matplotlib.colormaps[cmap_name]
+        except (AttributeError, KeyError):
+            cmap = plt.get_cmap(cmap_name)
+        
+        colors = cmap(np.linspace(0.3, 0.9, len(values)))
+        
+        bars = ax.bar(range(len(values)), values, color=colors, edgecolor='black', linewidth=0.5)
+        
+        # Подписи
+        ax.set_xticks(range(len(topo_names)))
+        ax.set_xticklabels(topo_names, rotation=45, ha='right', fontsize=10)
+        ax.set_ylabel(metric_title, fontsize=12)
+        ax.set_title(metric_title, fontsize=14, fontweight='bold')
+        ax.grid(axis='y', alpha=0.3)
+        
+        # Добавляем значения над столбцами
+        for bar, val in zip(bars, values):
+            height = bar.get_height()
+            if val > 0:
+                ax.text(bar.get_x() + bar.get_width()/2., height,
+                       f'{val:.1f}',
+                       ha='center', va='bottom', fontsize=9)
+    
     plt.tight_layout()
-    fig.savefig("output/fig02_metrics_comparison.png", dpi=200, bbox_inches='tight')
+    plt.savefig("output/fig02_metrics_comparison.png", dpi=300, bbox_inches='tight')
     plt.close()
-    print("✓ Рис. 2: Сравнение метрик")
+    
+    print("✓ Рис. 2: Столбчатые диаграммы сравнения топологий сохранены")
 
 # ============================================================
 # ГРАФИК 3: Радарная диаграмма (многокритериальное сравнение)
